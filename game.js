@@ -317,14 +317,14 @@ function spawnObstacle() {
 
   // 約35%の確率で2個目を追加
   if (Math.random() < 0.35) {
-    createObstacle(W + 30 + 95 + Math.random() * 35);
+    createObstacle(W + 30 + 160 + Math.random() * 50);
   }
 
   // 約12%の確率で3個目を追加
   if (Math.random() < 0.12) {
-    createObstacle(W + 30 + 200 + Math.random() * 40);
+    createObstacle(W + 30 + 320 + Math.random() * 50);
   }
-
+  
   // コインを生成する
   if (Math.random() < 0.85) {
     const count = 3 + Math.floor(Math.random() * 4);
