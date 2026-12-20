@@ -1,31 +1,23 @@
-
 // ==========================================
 // PIXEL ADVENTURE - COMPLETE EDITION
 // PC / Smartphone Compatible
-// 日本語コメント付き
 // ==========================================
 
-// HTML内のcanvas要素を取得します。ゲーム画面の描画はこのcanvas上で行います。
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 
-// ゲーム内部の描画サイズ
 const W = 960;
 const H = 540;
 const GROUND = 430;
 
-// ピクセルアートの輪郭をぼかさずに描画します。
 ctx.imageSmoothingEnabled = false;
 
 // ---------- GAME SETTINGS ----------
-// 重力・ジャンプ力・ランキング保存先など、ゲーム全体で使う基本設定です。
 
 const GRAVITY = 0.75;
 const JUMP_POWER = -16;
 const RANKING_KEY = "pixelAdventureRanking";
 
-// ゲームの状態を管理します。
-// title：タイトル画面 / playing：プレイ中 / gameover：ゲーム終了
 let state = "title";
 let frame = 0;
 let score = 0;
@@ -42,13 +34,11 @@ let spawnTimer = 0;
 let audio = null;
 let resultSaved = false;
 
-// パワーアップの残り時間を管理します。
+// Power-ups
 let invincibleTimer = 0;
 let boostTimer = 0;
 
 // ---------- STAGES ----------
-// ステージごとの背景色や地面・障害物の色を定義します。
-// 走行距離に応じて草原→地下→城の順に切り替わります。
 
 const stages = [
   {
@@ -78,7 +68,6 @@ const stages = [
 ];
 
 // ---------- PLAYER ----------
-// プレイヤーの位置・大きさ・ジャンプ速度・走行アニメーションを管理します。
 
 const player = {
   x: 150,
@@ -90,19 +79,16 @@ const player = {
   animation: 0
 };
 
-// ゲーム中に登場するオブジェクトを格納する配列です。
 let obstacles = [];
+let pits = []; // 地面に開く落とし穴を管理する配列
 let coinItems = [];
 let powerItems = [];
 let particles = [];
 let clouds = [];
 
 // ---------- RANKING ----------
-// ランキングはブラウザのlocalStorageに保存します。
-// 同じ端末・ブラウザであれば記録を引き継げます。
 
-// 保存済みランキングを読み込みます。
-// 保存データがない場合や読み込みに失敗した場合は空配列を返します。
+// 保存されているランキングを取得する
 function getRanking() {
   try {
     return JSON.parse(localStorage.getItem(RANKING_KEY)) || [];
@@ -111,7 +97,7 @@ function getRanking() {
   }
 }
 
-// 今回のスコアをランキングに追加し、上位5件だけ保存します。
+// ゲーム終了時のスコアをランキングに保存する
 function saveRanking() {
   if (resultSaved) return;
   resultSaved = true;
@@ -125,10 +111,8 @@ function saveRanking() {
     date: new Date().toLocaleDateString("ja-JP")
   });
 
-  // スコアの高い順に並べ替えます。
   ranking.sort((a, b) => b.score - a.score);
 
-  // 上位5件をブラウザに保存します。
   localStorage.setItem(
     RANKING_KEY,
     JSON.stringify(ranking.slice(0, 5))
@@ -137,7 +121,7 @@ function saveRanking() {
   best = Math.max(best, score);
 }
 
-// タイトル画面にランキング上位5件を描画します。
+// タイトル画面にランキングを表示する
 function drawRanking() {
   const ranking = getRanking();
 
@@ -164,17 +148,14 @@ function drawRanking() {
 }
 
 // ---------- SOUND ----------
-// Web Audio APIで簡単な電子音を作ります。
-// 外部の音声ファイルは必要ありません。
 
-// 指定した周波数と長さで効果音を再生します。
+// Web Audio APIで効果音を再生する
 function playSound(frequency, duration = 0.1) {
   try {
     audio ??= new (
       window.AudioContext || window.webkitAudioContext
     )();
 
-    // 停止中の音声コンテキストを再開します。
     if (audio.state === "suspended") audio.resume();
 
     const oscillator = audio.createOscillator();
@@ -198,8 +179,8 @@ function playSound(frequency, duration = 0.1) {
 }
 
 // ---------- START GAME ----------
-// 新しいゲームを開始し、スコアやプレイヤーの状態を初期化します。
 
+// ゲーム開始時にスコアやプレイヤーの状態を初期化する
 function startGame() {
   state = "playing";
 
@@ -211,30 +192,26 @@ function startGame() {
   baseSpeed = 5;
   stage = 0;
 
-  // ゲーム開始時刻を記録します。
   gameStartTime = performance.now();
 
   spawnTimer = 75;
   stageMessageTimer = 150;
 
-  // パワーアップ効果をリセットします。
   invincibleTimer = 0;
   boostTimer = 0;
   resultSaved = false;
 
-  // 以前のゲームで残ったオブジェクトを削除します。
   obstacles = [];
+  pits = []; // 前回のゲームの落とし穴を消去します。
   coinItems = [];
   powerItems = [];
   particles = [];
 
-  // プレイヤーを初期位置に戻します。
   player.y = GROUND - player.h;
   player.vy = 0;
   player.onGround = true;
   player.animation = 0;
 
-  // 背景に表示する雲をランダムに配置します。
   clouds = Array.from({ length: 8 }, () => ({
     x: Math.random() * W,
     y: 40 + Math.random() * 170,
@@ -243,16 +220,14 @@ function startGame() {
 }
 
 // ---------- INPUT ----------
-// PCのスペースキー、スマホのタップ、ジャンプボタンを受け付けます。
 
-// タイトル画面ではゲーム開始、プレイ中はジャンプします。
+// スペースキー・画面タップでジャンプする
 function jump() {
   if (state === "title" || state === "gameover") {
     startGame();
     return;
   }
 
-  // 地面にいるときだけジャンプできるようにします。
   if (state === "playing" && player.onGround) {
     player.vy = JUMP_POWER;
     player.onGround = false;
@@ -260,7 +235,7 @@ function jump() {
   }
 }
 
-// PCのスペースキーでジャンプします。
+// PCのスペースキー操作
 document.addEventListener("keydown", e => {
   if (e.code === "Space") {
     e.preventDefault();
@@ -268,13 +243,13 @@ document.addEventListener("keydown", e => {
   }
 });
 
-// スマートフォンの画面タップでジャンプします。
+// Smartphone tap
 canvas.addEventListener("pointerdown", e => {
   e.preventDefault();
   jump();
 });
 
-// HTMLにjumpButtonがある場合は、そのボタンでも操作できます。
+// Optional existing jump button
 const jumpButton = document.getElementById("jumpButton");
 
 if (jumpButton) {
@@ -286,8 +261,8 @@ if (jumpButton) {
 }
 
 // ---------- PARTICLES ----------
-// コイン取得やアイテム使用時に表示する演出用の粒を生成します。
 
+// アイテム取得や衝突時のエフェクトを生成する
 function createParticles(x, y, color, amount = 8) {
   for (let i = 0; i < amount; i++) {
     particles.push({
@@ -302,10 +277,24 @@ function createParticles(x, y, color, amount = 8) {
 }
 
 // ---------- SPAWN OBJECTS ----------
-// 障害物・コイン・パワーアップアイテムをランダムに出現させます。
 
+// 岩・敵・コイン・パワーアップを生成する
 function spawnObstacle() {
-  // 岩または敵をランダムに選びます。
+  // 約22%の確率で、通常の障害物の代わりに落とし穴を生成します。
+  if (Math.random() < 0.22) {
+    const pitWidth = 95 + Math.random() * 35;
+
+    pits.push({
+      x: W + 30,
+      y: GROUND,
+      w: pitWidth,
+      h: H - GROUND
+    });
+
+    return;
+  }
+
+  // 落とし穴でない場合は、岩または敵を生成します。
   const type = Math.random() < 0.65 ? "rock" : "enemy";
 
   obstacles.push({
@@ -316,7 +305,7 @@ function spawnObstacle() {
     type
   });
 
-  // 75%の確率でコインを出現させます。
+  // コインを生成する
   if (Math.random() < 0.75) {
     const count = 3 + Math.floor(Math.random() * 3);
 
@@ -329,7 +318,7 @@ function spawnObstacle() {
     }
   }
 
-  // 22%の確率でパワーアップアイテムを出現させます。
+  // スターまたはブーストアイテムを生成する
   if (Math.random() < 0.22) {
     powerItems.push({
       x: W + 230,
@@ -341,8 +330,8 @@ function spawnObstacle() {
 }
 
 // ---------- COLLISION ----------
-// 2つの四角形が重なっているかを判定します。
 
+// 2つの物体が接触しているか判定する
 function collision(a, b) {
   const margin = 5;
 
@@ -355,18 +344,15 @@ function collision(a, b) {
 }
 
 // ---------- GAME OVER ----------
-// プレイヤーが障害物にぶつかったときにゲームを終了します。
 
+// ゲームオーバー時の処理
 function endGame() {
   if (state !== "playing") return;
 
   state = "gameover";
   playSound(100, 0.4);
-
-  // 最終スコアをランキングに保存します。
   saveRanking();
 
-  // ゲーム終了時のエフェクトを生成します。
   createParticles(
     player.x + player.w / 2,
     player.y + player.h / 2,
@@ -376,18 +362,17 @@ function endGame() {
 }
 
 // ---------- PLAYER DRAW ----------
-// プレイヤーをピクセル風の四角形で描画します。
 
+// プレイヤーのドット絵を描画する
 function drawPlayer() {
   const x = Math.floor(player.x);
   const y = Math.floor(player.y);
 
-  // 地面にいる間は足を動かして走っているように見せます。
   const running = player.onGround
     ? Math.sin(player.animation * 0.25) * 5
     : 0;
 
-  // 無敵状態のときは黄色と白のオーラを表示します。
+  // スター取得中の無敵エフェクト
   if (invincibleTimer > 0) {
     ctx.fillStyle = frame % 12 < 6
       ? "#ffe44d"
@@ -400,7 +385,7 @@ function drawPlayer() {
     ctx.globalAlpha = 1;
   }
 
-  // スピードアップ中はオレンジ色の残像を表示します。
+  // ブースト中のスピードエフェクト
   if (boostTimer > 0) {
     ctx.fillStyle = "#ff9d35";
     ctx.globalAlpha = 0.5;
@@ -451,21 +436,20 @@ function drawPlayer() {
 }
 
 // ---------- BACKGROUND ----------
-// 現在のステージに合わせて背景・雲・山・地面を描画します。
 
+// ステージに応じた背景を描画する
 function drawBackground() {
   const s = stages[stage];
 
-  // 空や洞窟など、ステージごとの背景色を設定します。
   ctx.fillStyle = s.background;
   ctx.fillRect(0, 0, W, H);
 
   if (stage === 0) {
-    // 草原ステージの太陽
+    // 太陽
     ctx.fillStyle = "#ffe66a";
     ctx.fillRect(770, 55, 65, 65);
   } else if (stage === 1) {
-    // 地下ステージの照明
+    // 地下のライト
     ctx.fillStyle = "#ffd86a";
     for (let i = 0; i < 8; i++) {
       ctx.fillRect(80 + i * 125, 90 + Math.sin(frame * 0.03 + i) * 8, 8, 8);
@@ -477,7 +461,7 @@ function drawBackground() {
     ctx.arc(780, 100, 38, 0, Math.PI * 2);
     ctx.fill();
 
-    // 城の塔を描画します。
+    // 城の塔
     ctx.fillStyle = "#39273c";
     for (let i = 0; i < 4; i++) {
       ctx.fillRect(40 + i * 250, 230, 70, 200);
@@ -485,7 +469,7 @@ function drawBackground() {
     }
   }
 
-  // 草原ステージでは雲を表示します。
+  // 雲
   if (stage === 0) {
     ctx.fillStyle = "#fff";
 
@@ -496,7 +480,7 @@ function drawBackground() {
     });
   }
 
-  // 遠くの山を描画します。
+  // 山
   ctx.fillStyle = s.mountain;
 
   for (let i = -1; i < 5; i++) {
@@ -513,11 +497,11 @@ function drawBackground() {
   ctx.fillStyle = s.ground;
   ctx.fillRect(0, GROUND, W, H - GROUND);
 
-  // 地面の草や表面
+  // 地面の草
   ctx.fillStyle = s.grass;
   ctx.fillRect(0, GROUND, W, 14);
 
-  // 地面の模様を走行距離に合わせて動かします。
+  // 地面の模様
   ctx.fillStyle = "#d6c18a";
 
   for (let i = 0; i < 40; i++) {
@@ -526,12 +510,35 @@ function drawBackground() {
   }
 }
 
-// ---------- OBSTACLES ----------
-// 障害物の種類に応じて、岩または敵キャラクターを描画します。
+// ---------- PIT DRAW ----------
+// 地面に開いた落とし穴を描画します。
+// 黒い穴と左右の地面の縁で、穴の位置を分かりやすくします。
 
+function drawPit(p) {
+  // 穴の内部
+  ctx.fillStyle = "#17131f";
+  ctx.fillRect(p.x, p.y, p.w, p.h);
+
+  // 穴の奥の暗い部分
+  ctx.fillStyle = "#08070c";
+  ctx.fillRect(p.x + 8, p.y + 12, Math.max(0, p.w - 16), p.h);
+
+  // 穴の左右にある地面の縁
+  ctx.fillStyle = stages[stage].grass;
+  ctx.fillRect(p.x - 5, GROUND, 7, 14);
+  ctx.fillRect(p.x + p.w - 2, GROUND, 7, 14);
+
+  // 穴の縁の土
+  ctx.fillStyle = "#49312a";
+  ctx.fillRect(p.x - 5, GROUND + 14, 7, 10);
+  ctx.fillRect(p.x + p.w - 2, GROUND + 14, 7, 10);
+}
+
+// ---------- OBSTACLES ----------
+
+// 岩と敵を描画する
 function drawObstacle(o) {
   if (o.type === "rock") {
-    // 岩
     ctx.fillStyle = "#777";
     ctx.fillRect(o.x + 5, o.y + 10, 28, 25);
     ctx.fillRect(o.x + 12, o.y, 18, 15);
@@ -539,22 +546,18 @@ function drawObstacle(o) {
     ctx.fillStyle = "#aaa";
     ctx.fillRect(o.x + 12, o.y + 8, 8, 5);
   } else {
-    // 敵キャラクター
     ctx.fillStyle = "#9a452a";
     ctx.fillRect(o.x + 3, o.y + 8, 34, 30);
     ctx.fillRect(o.x + 8, o.y, 24, 12);
 
-    // 白目
     ctx.fillStyle = "#fff";
     ctx.fillRect(o.x + 10, o.y + 15, 8, 10);
     ctx.fillRect(o.x + 24, o.y + 15, 8, 10);
 
-    // 黒目
     ctx.fillStyle = "#222";
     ctx.fillRect(o.x + 14, o.y + 19, 3, 5);
     ctx.fillRect(o.x + 27, o.y + 19, 3, 5);
 
-    // 足
     ctx.fillStyle = "#fff";
     ctx.fillRect(o.x + 5, o.y + 38, 12, 4);
     ctx.fillRect(o.x + 24, o.y + 38, 12, 4);
@@ -562,8 +565,8 @@ function drawObstacle(o) {
 }
 
 // ---------- COINS ----------
-// コインを上下に揺らしながら描画します。
 
+// コインを描画する
 function drawCoin(c) {
   const y = c.y + Math.sin(frame * 0.1 + c.x * 0.02) * 4;
 
@@ -572,25 +575,21 @@ function drawCoin(c) {
   ctx.ellipse(c.x, y, 10, 14, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // コインの光沢
   ctx.fillStyle = "#fff27a";
   ctx.fillRect(c.x - 3, y - 8, 4, 7);
 }
 
 // ---------- POWER-UPS ----------
-// スターとスピードアップアイテムを描画します。
 
+// スターとブーストアイテムを描画する
 function drawPowerItem(p) {
-  // アイテムを上下に揺らします。
   const y = p.y + Math.sin(frame * 0.08) * 6;
 
   if (p.type === "star") {
-    // 無敵スター
     ctx.fillStyle = "#ffe32e";
 
     ctx.beginPath();
 
-    // 10個の頂点を使って星形を描きます。
     for (let i = 0; i < 10; i++) {
       const r = i % 2 === 0 ? 17 : 8;
       const a = -Math.PI / 2 + i * Math.PI / 5;
@@ -609,7 +608,6 @@ function drawPowerItem(p) {
     ctx.lineWidth = 2;
     ctx.stroke();
   } else {
-    // スピードアップアイテム
     ctx.fillStyle = "#ff8c24";
     ctx.fillRect(p.x - 13, y - 13, 26, 26);
 
@@ -622,20 +620,18 @@ function drawPowerItem(p) {
 }
 
 // ---------- UI ----------
-// スコア・コイン数・最高記録・速度・ステージ名を画面に表示します。
 
+// スコア・コイン・速度・ステージ情報を表示する
 function drawUI() {
   ctx.fillStyle = "#fff";
   ctx.font = "bold 21px monospace";
   ctx.shadowColor = "#222";
   ctx.shadowBlur = 4;
 
-  // 左上の情報
   ctx.fillText("SCORE: " + score, 22, 38);
   ctx.fillText("COINS: " + coins, 22, 68);
   ctx.fillText("BEST: " + best, 22, 98);
 
-  // 右上の情報
   ctx.textAlign = "right";
   ctx.fillText("SPEED: " + speed.toFixed(1), W - 22, 38);
   ctx.fillText(stages[stage].name, W - 22, 68);
@@ -643,13 +639,11 @@ function drawUI() {
   ctx.textAlign = "left";
   ctx.shadowBlur = 0;
 
-  // 無敵効果の残り時間
   if (invincibleTimer > 0) {
     ctx.fillStyle = "#ffe44d";
     ctx.fillText("STAR: " + Math.ceil(invincibleTimer / 60), 22, 128);
   }
 
-  // スピードアップ効果の残り時間
   if (boostTimer > 0) {
     ctx.fillStyle = "#ffad45";
     ctx.fillText("BOOST: " + Math.ceil(boostTimer / 60), 22, 158);
@@ -657,12 +651,11 @@ function drawUI() {
 }
 
 // ---------- TITLE SCREEN ----------
-// タイトル・操作案内・アイテム案内・ランキングを表示します。
 
+// タイトル画面と操作説明を描画する
 function drawTitle() {
   drawBackground();
 
-  // タイトル文字を上下に動かす演出
   const pulse = Math.sin(frame * 0.06) * 5;
 
   ctx.textAlign = "center";
@@ -677,7 +670,6 @@ function drawTitle() {
   ctx.font = "bold 23px monospace";
   ctx.fillText("THE THREE WORLDS", W / 2, 230);
 
-  // 操作案内を点滅させます。
   ctx.font = "bold 22px monospace";
   if (Math.floor(frame / 35) % 2 === 0) {
     ctx.fillStyle = "#fff";
@@ -690,14 +682,13 @@ function drawTitle() {
   ctx.shadowBlur = 0;
   ctx.textAlign = "left";
 
-  // プレイヤーとランキングを表示します。
   drawPlayer();
   drawRanking();
 }
 
 // ---------- STAGE MESSAGE ----------
-// ステージが切り替わった直後に、現在のWORLD名を表示します。
 
+// ステージが切り替わったときのメッセージを表示する
 function drawStageMessage() {
   if (stageMessageTimer <= 0) return;
 
@@ -712,10 +703,9 @@ function drawStageMessage() {
 }
 
 // ---------- RESULT SCREEN ----------
-// ゲーム終了時に最終スコアや到達ステージを表示します。
 
+// ゲームオーバー画面を描画する
 function drawGameOver() {
-  // 背景を暗くして結果画面を見やすくします。
   ctx.fillStyle = "rgba(0,0,0,0.78)";
   ctx.fillRect(0, 0, W, H);
 
@@ -742,36 +732,27 @@ function drawGameOver() {
 }
 
 // ---------- UPDATE ----------
-// 毎フレーム呼び出される更新処理です。
-// 物理演算・速度・出現・取得・衝突などを管理します。
 
+// ゲーム中の移動・当たり判定・アイテム処理を行う
 function update(delta) {
-  // プレイ中以外はゲーム内の動きを更新しません。
   if (state !== "playing") return;
 
-  // 端末ごとのフレームレート差を補正します。
   const dt = Math.min(delta / 16.667, 2);
 
   frame += dt;
 
-  // ゲーム開始からの経過時間を秒単位で取得します。
   const elapsed = (performance.now() - gameStartTime) / 1000;
 
-  // 5秒経過するごとに基本速度を0.5ずつ上げ、最大11にします。
+  // 時間経過でゲーム速度を上げる（最大11）
   baseSpeed = Math.min(11, 5 + Math.floor(elapsed / 5) * 0.5);
 
-  // スピードアップ中は基本速度に3を加算します。
+  // ブースト中は通常速度に3を加算する
   speed = baseSpeed + (boostTimer > 0 ? 3 : 0);
 
-  // 走行距離とスコアを更新します。
   distance += speed * dt;
-
-  // 100距離ごとに1点、コイン1枚につき100点を加算します。
   score = Math.floor(distance / 100) + coins * 100;
 
-  // ---------- STAGE TRANSITIONS ----------
-  // 走行距離5000ごとにステージを進めます。
-
+  // 距離5000ごとにステージを切り替える
   const nextStage = Math.min(2, Math.floor(distance / 5000));
 
   if (nextStage !== stage) {
@@ -782,39 +763,44 @@ function update(delta) {
 
   if (stageMessageTimer > 0) stageMessageTimer -= dt;
 
-  // ---------- PLAYER PHYSICS ----------
-  // 重力で落下速度を増やし、プレイヤーの位置を更新します。
-
+  // プレイヤーの重力・落下処理
   player.vy += GRAVITY * dt;
   player.y += player.vy * dt;
   player.animation += dt;
 
-  // 地面に到達したら着地状態にします。
-  if (player.y + player.h >= GROUND) {
+  // プレイヤーの足元が落とし穴の範囲に重なっているか調べます。
+  const overPit = pits.some(p =>
+    player.x + player.w > p.x &&
+    player.x < p.x + p.w
+  );
+
+  // 落とし穴の上では着地させず、そのまま下へ落下させます。
+  if (player.y + player.h >= GROUND && !overPit) {
     player.y = GROUND - player.h;
     player.vy = 0;
     player.onGround = true;
+  } else if (overPit) {
+    player.onGround = false;
   }
 
-  // ---------- POWER-UP TIMERS ----------
-  // 無敵・スピードアップの残り時間を減らします。
+  // 穴に落ちて画面下まで到達したらゲームオーバーです。
+  if (player.y > H + 20) {
+    endGame();
+    return;
+  }
 
+  // 無敵時間とブースト時間を減らす
   if (invincibleTimer > 0) invincibleTimer -= dt;
   if (boostTimer > 0) boostTimer -= dt;
 
-  // ---------- CLOUDS ----------
-  // 雲を左へ動かし、画面外に出たら右端へ戻します。
-
+  // 雲を移動させる
   clouds.forEach(c => {
     c.x -= speed * 0.15 * dt;
 
     if (c.x < -100) c.x = W + 50;
   });
 
-  // ---------- OBSTACLE SPAWNING ----------
-  // タイマーが0になったら障害物を生成します。
-  // 経過時間に応じて出現間隔も短くなります。
-
+  // 障害物の出現タイミングを管理する
   spawnTimer -= dt;
 
   if (spawnTimer <= 0) {
@@ -824,28 +810,28 @@ function update(delta) {
       + Math.random() * 45;
   }
 
-  // ---------- OBSTACLES ----------
-  // 障害物を左へ移動させ、プレイヤーとの衝突を判定します。
+  // 落とし穴を左へ移動させ、画面外に出たものを削除します。
+  pits.forEach(p => {
+    p.x -= speed * dt;
+  });
 
+  pits = pits.filter(p => p.x + p.w > -10);
+
+  // 岩・敵を移動させ、接触判定を行う
   obstacles.forEach(o => {
     o.x -= speed * dt;
 
     if (collision(player, o) && invincibleTimer <= 0) {
-      // 無敵でなければゲームオーバーにします。
       endGame();
     } else if (collision(player, o) && invincibleTimer > 0) {
-      // 無敵中なら障害物を破壊します。
       o.x = -100;
       createParticles(o.x, o.y, "#ffe44d", 8);
     }
   });
 
-  // 画面外に出た障害物を削除します。
   obstacles = obstacles.filter(o => o.x + o.w > -10);
 
-  // ---------- COINS ----------
-  // コインを移動させ、プレイヤーとの距離で取得を判定します。
-
+  // コインを移動させ、取得判定を行う
   coinItems.forEach(c => {
     c.x -= speed * dt;
 
@@ -855,18 +841,14 @@ function update(delta) {
     if (!c.collected && Math.sqrt(dx * dx + dy * dy) < 32) {
       c.collected = true;
       coins++;
-
       playSound(750, 0.1);
       createParticles(c.x, c.y, "#ffdb38", 6);
     }
   });
 
-  // 取得済み、または画面外に出たコインを削除します。
   coinItems = coinItems.filter(c => c.x > -30 && !c.collected);
 
-  // ---------- POWER-UPS ----------
-  // アイテムを移動させ、取得した種類に応じて効果を発動します。
-
+  // パワーアップアイテムを移動させ、取得判定を行う
   powerItems.forEach(p => {
     p.x -= speed * dt;
 
@@ -877,27 +859,20 @@ function update(delta) {
       p.collected = true;
 
       if (p.type === "star") {
-        // スター取得後、約10秒間（60FPS換算）無敵になります。
         invincibleTimer = 600;
-
         playSound(950, 0.3);
         createParticles(p.x, p.y, "#ffe44d", 20);
       } else {
-        // スピードアップ取得後、約8秒間移動速度に3を加算します。
         boostTimer = 480;
-
         playSound(500, 0.3);
         createParticles(p.x, p.y, "#ff8c24", 20);
       }
     }
   });
 
-  // 取得済み、または画面外に出たアイテムを削除します。
   powerItems = powerItems.filter(p => p.x > -50 && !p.collected);
 
-  // ---------- PARTICLES ----------
-  // パーティクルを移動させ、寿命が尽きたものを削除します。
-
+  // パーティクルを移動させ、寿命が切れたものを削除する
   particles.forEach(p => {
     p.x += p.vx * dt;
     p.y += p.vy * dt;
@@ -908,65 +883,59 @@ function update(delta) {
 }
 
 // ---------- DRAW ----------
-// 現在のゲーム状態に応じて画面全体を描画します。
 
+// ゲーム画面全体を描画する
 function draw() {
   drawBackground();
 
-  // タイトル画面の場合はタイトル専用の描画を行います。
   if (state === "title") {
     drawTitle();
     return;
   }
 
-  // コイン・アイテム・障害物を描画します。
+  // 背景の地面より手前に落とし穴を描画します。
+  pits.forEach(drawPit);
+
   coinItems.forEach(drawCoin);
   powerItems.forEach(drawPowerItem);
   obstacles.forEach(drawObstacle);
 
-  // パーティクルを描画します。
+  // パーティクルを描画する
   particles.forEach(p => {
     ctx.fillStyle = p.color;
     ctx.fillRect(p.x, p.y, 5, 5);
   });
 
-  // プレイヤー・UI・ステージ表示を描画します。
   drawPlayer();
   drawUI();
   drawStageMessage();
 
-  // ゲームオーバーの場合は結果画面を重ねて表示します。
   if (state === "gameover") {
     drawGameOver();
   }
 }
 
 // ---------- MAIN LOOP ----------
-// requestAnimationFrameで繰り返し実行するゲーム全体のメインループです。
 
+// 毎フレーム、ゲームの更新と描画を繰り返す
 function gameLoop(timestamp) {
-  // 初回フレームでは前回時刻を現在時刻に設定します。
   if (!lastTime) lastTime = timestamp;
 
-  // 前回のフレームからの経過時間を計算します。
   const delta = Math.min(timestamp - lastTime, 50);
   lastTime = timestamp;
 
-  // タイトル画面では演出用のフレーム数だけを進めます。
   if (state === "title") {
     frame++;
   }
 
-  // ゲーム状態を更新してから画面を描画します。
   update(delta);
   draw();
 
-  // 次のフレームを予約してゲームを継続します。
   requestAnimationFrame(gameLoop);
 }
 
-// 保存されているランキングの1位を最高記録として読み込みます。
+// 保存されている最高スコアを読み込む
 best = getRanking()[0]?.score || 0;
 
-// ゲームループを開始します。
+// ゲームループを開始する
 requestAnimationFrame(gameLoop);
