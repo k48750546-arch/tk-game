@@ -1,0 +1,157 @@
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: #17172b;
+  color: white;
+  font-family: "Courier New", monospace;
+}
+
+.game-container {
+  width: min(1000px, 96vw);
+  text-align: center;
+}
+
+.header {
+  margin-bottom: 18px;
+}
+
+.logo {
+  font-size: clamp(25px, 5vw, 42px);
+  font-weight: bold;
+  color: #ffd83d;
+  text-shadow: 4px 4px #a94b24;
+  letter-spacing: 3px;
+}
+
+.subtitle {
+  margin-top: 8px;
+  color: #a9eaff;
+  font-size: 13px;
+  letter-spacing: 4px;
+}
+
+.game-wrapper {
+  position: relative;
+  overflow: hidden;
+  border: 6px solid white;
+  border-radius: 8px;
+  box-shadow: 0 10px 40px #0008;
+  background: #80d8f5;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+
+.controls {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  pointer-events: none;
+}
+
+.controls span:first-child {
+  background: #fff;
+  color: #222;
+  padding: 7px 12px;
+  border-radius: 5px;
+  font-weight: bold;
+  box-shadow: 0 3px #aaa;
+}
+
+.controls span:last-child {
+  color: white;
+  font-weight: bold;
+  text-shadow: 2px 2px #333;
+}
+
+footer {
+  margin-top: 16px;
+  color: #aaa;
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+footer p {
+  margin: 3px;
+}
+
+@media (max-width: 600px) {
+  .game-container {
+    width: 100%;
+  }
+
+  .game-wrapper {
+    border-width: 3px;
+  }
+  
+  /* =========================
+   スマホ対応
+========================= */
+
+html, body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.game-container {
+  width: min(1000px, 96vw);
+}
+
+.game-wrapper,
+canvas {
+  touch-action: none;
+}
+
+canvas {
+  max-width: 100%;
+  height: auto;
+}
+
+/* スマホ */
+@media screen and (max-width: 600px) {
+
+    body {
+        padding: 10px 0;
+        align-items: flex-start;
+    }
+
+    .game-container {
+        width: 100%;
+        padding: 0 8px;
+    }
+
+    .logo {
+        font-size: 25px;
+    }
+
+    .game-wrapper {
+        width: 100%;
+        overflow: hidden;
+    }
+
+    canvas {
+        width: 100%;
+        height: auto;
+    }
+
+    footer {
+        font-size: 11px;
+    }
+    }  
+}
