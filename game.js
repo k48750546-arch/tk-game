@@ -1,3 +1,4 @@
+
 // ==========================================
 // PIXEL ADVENTURE - COMPLETE EDITION
 // PC / Smartphone Compatible
@@ -280,8 +281,12 @@ function createParticles(x, y, color, amount = 8) {
 
 // 岩・敵・コイン・パワーアップを生成する
 function spawnObstacle() {
-  // 約22%の確率で、通常の障害物の代わりに落とし穴を生成します。
-  if (Math.random() < 0.22) {
+  // ゲームの経過時間に応じて敵の出現率を上げる
+  const elapsed = (performance.now() - gameStartTime) / 1000;
+  const enemyRate = Math.min(0.65, 0.35 + elapsed * 0.005);
+
+  // 約16%の確率で落とし穴を生成する
+  if (Math.random() < 0.16) {
     const pitWidth = 95 + Math.random() * 35;
 
     pits.push({
@@ -294,20 +299,35 @@ function spawnObstacle() {
     return;
   }
 
-  // 落とし穴でない場合は、岩または敵を生成します。
-  const type = Math.random() < 0.65 ? "rock" : "enemy";
+  // 岩または敵を指定した位置に生成する
+  function createObstacle(x) {
+    const type = Math.random() < enemyRate ? "enemy" : "rock";
 
-  obstacles.push({
-    x: W + 30,
-    y: GROUND - (type === "enemy" ? 42 : 35),
-    w: type === "enemy" ? 40 : 38,
-    h: type === "enemy" ? 42 : 35,
-    type
-  });
+    obstacles.push({
+      x,
+      y: GROUND - (type === "enemy" ? 42 : 35),
+      w: type === "enemy" ? 40 : 38,
+      h: type === "enemy" ? 42 : 35,
+      type
+    });
+  }
+
+  // 1個目の障害物
+  createObstacle(W + 30);
+
+  // 約35%の確率で2個目を追加
+  if (Math.random() < 0.35) {
+    createObstacle(W + 30 + 95 + Math.random() * 35);
+  }
+
+  // 約12%の確率で3個目を追加
+  if (Math.random() < 0.12) {
+    createObstacle(W + 30 + 200 + Math.random() * 40);
+  }
 
   // コインを生成する
-  if (Math.random() < 0.75) {
-    const count = 3 + Math.floor(Math.random() * 3);
+  if (Math.random() < 0.85) {
+    const count = 3 + Math.floor(Math.random() * 4);
 
     for (let i = 0; i < count; i++) {
       coinItems.push({
@@ -319,7 +339,7 @@ function spawnObstacle() {
   }
 
   // スターまたはブーストアイテムを生成する
-  if (Math.random() < 0.22) {
+  if (Math.random() < 0.25) {
     powerItems.push({
       x: W + 230,
       y: GROUND - 115,
@@ -806,8 +826,9 @@ function update(delta) {
   if (spawnTimer <= 0) {
     spawnObstacle();
 
-    spawnTimer = Math.max(55, 100 - Math.floor(elapsed / 10) * 5)
-      + Math.random() * 45;
+    // 障害物の出現間隔を短くして、ゲームを少し難しくする
+    spawnTimer = Math.max(35, 65 - Math.floor(elapsed / 10) * 4)
+      + Math.random() * 25;
   }
 
   // 落とし穴を左へ移動させ、画面外に出たものを削除します。
