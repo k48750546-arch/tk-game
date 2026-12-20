@@ -562,4 +562,13 @@ gameArea.addEventListener("touchmove", function(e) {
   e.preventDefault();
 }, { passive: false });
 
+// 難易度上昇（経過時間で管理）
+const elapsedSeconds =
+  (performance.now() - gameStartTime) / 1000;
+
+speed = Math.min(
+  11,
+  5 + Math.floor(elapsedSeconds / 5) * 0.5
+);
+
 
