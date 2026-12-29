@@ -122,6 +122,7 @@ let coinItems = [];
 let powerItems = [];
 let particles = [];
 let clouds = [];
+let stageHazards = []; // ステージ専用障害物
 
 // ---------- RANKING ----------
 
@@ -244,6 +245,7 @@ function startGame() {
   coinItems = [];
   powerItems = [];
   particles = [];
+  stageHazards = [];
 
   player.y = GROUND - player.h;
   player.vy = 0;
@@ -319,6 +321,251 @@ function createParticles(x, y, color, amount = 8) {
   }
 }
 
+
+// 専用障害物の生成・描画・当たり判定
+// ステージ専用障害物を生成する
+function spawnStageHazard() {
+  const type = stages[stage].type;
+
+  const h = {
+    x: W + 40,
+    y: GROUND - 48,
+    w: 42,
+    h: 48,
+    type,
+    timer: 0,
+    active: true,
+    vy: 0,
+    rotation: 0
+  };
+
+  switch (type) {
+    case "grassland":
+      // 草原：サボテン
+      h.w = 38;
+      h.h = 58;
+      h.y = GROUND - h.h;
+      break;
+
+    case "underground":
+      // 地下：落下する岩
+      h.w = 48;
+      h.h = 48;
+      h.y = -60;
+      h.active = false;
+      h.timer = 35;
+      break;
+
+    case "castle":
+      // 城：炎の柱
+      h.w = 48;
+      h.h = 72;
+      h.y = GROUND - h.h;
+      break;
+
+    case "desert":
+      // 砂漠：回転するサボテンボール
+      h.w = 46;
+      h.h = 46;
+      h.y = GROUND - h.h;
+      break;
+
+    case "snow":
+      // 雪山：氷のトゲ
+      h.w = 54;
+      h.h = 52;
+      h.y = GROUND - h.h;
+      h.active = false;
+      h.timer = 25;
+      break;
+
+    case "volcano":
+      // 火山：噴き出す溶岩
+      h.w = 58;
+      h.h = 105;
+      h.y = GROUND - h.h;
+      h.active = false;
+      h.timer = 45;
+      break;
+
+    case "sky":
+      // 天空：落雷
+      h.w = 46;
+      h.h = 150;
+      h.y = GROUND - h.h;
+      h.active = false;
+      h.timer = 55;
+      break;
+  }
+
+  stageHazards.push(h);
+}
+
+// ステージ専用障害物を描画する
+function drawStageHazard(h) {
+  if (!h.active) return;
+
+  ctx.save();
+
+  if (h.type === "grassland") {
+    // サボテン
+    ctx.fillStyle = "#238b45";
+    ctx.fillRect(h.x + 13, h.y + 8, 14, 50);
+    ctx.fillRect(h.x + 2, h.y + 22, 12, 10);
+    ctx.fillRect(h.x + 2, h.y + 13, 7, 17);
+    ctx.fillRect(h.x + 26, h.y + 31, 12, 10);
+    ctx.fillRect(h.x + 31, h.y + 22, 7, 18);
+
+  } else if (h.type === "underground") {
+    // 落下する岩
+    ctx.fillStyle = "#77708d";
+    ctx.fillRect(h.x + 5, h.y + 12, 38, 30);
+    ctx.fillRect(h.x + 13, h.y + 3, 23, 15);
+
+    ctx.fillStyle = "#b8aeca";
+    ctx.fillRect(h.x + 12, h.y + 17, 9, 5);
+
+  } else if (h.type === "castle") {
+    // 炎の柱
+    ctx.fillStyle = "#d72f22";
+    ctx.fillRect(h.x + 7, h.y + 25, 34, 47);
+
+    ctx.fillStyle = "#ff7a1a";
+    ctx.fillRect(h.x + 13, h.y + 10, 22, 55);
+
+    ctx.fillStyle = "#ffe34d";
+    ctx.fillRect(h.x + 19, h.y + 27, 11, 38);
+
+  } else if (h.type === "desert") {
+    // 回転するサボテンボール
+    ctx.translate(h.x + h.w / 2, h.y + h.h / 2);
+    ctx.rotate(h.rotation);
+
+    ctx.fillStyle = "#388b43";
+    ctx.beginPath();
+    ctx.arc(0, 0, 21, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#d8ff9b";
+
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4;
+      ctx.fillRect(
+        Math.cos(a) * 15 - 2,
+        Math.sin(a) * 15 - 2,
+        5,
+        5
+      );
+    }
+
+  } else if (h.type === "snow") {
+    // 氷のトゲ
+    ctx.fillStyle = "#9beaff";
+    ctx.beginPath();
+    ctx.moveTo(h.x, GROUND);
+    ctx.lineTo(h.x + h.w / 2, h.y);
+    ctx.lineTo(h.x + h.w, GROUND);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(h.x + 25, h.y + 12, 5, 22);
+
+  } else if (h.type === "volcano") {
+    // 溶岩
+    ctx.fillStyle = "#d92b16";
+    ctx.fillRect(h.x + 8, h.y + 25, h.w - 16, h.h - 25);
+
+    ctx.fillStyle = "#ff7a1a";
+    ctx.fillRect(h.x + 15, h.y + 8, h.w - 30, h.h - 8);
+
+    ctx.fillStyle = "#ffe34d";
+    ctx.fillRect(h.x + 23, h.y, 12, h.h - 15);
+
+  } else if (h.type === "sky") {
+    // 雷
+    ctx.fillStyle = "#fff36b";
+    ctx.beginPath();
+    ctx.moveTo(h.x + 22, 88);
+    ctx.lineTo(h.x + 5, 145);
+    ctx.lineTo(h.x + 24, 145);
+    ctx.lineTo(h.x + 13, GROUND);
+    ctx.lineTo(h.x + 43, 128);
+    ctx.lineTo(h.x + 25, 128);
+    ctx.lineTo(h.x + 38, 88);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+// ステージ専用障害物の移動と当たり判定
+function updateStageHazards(dt) {
+  stageHazards.forEach(h => {
+    h.x -= speed * dt;
+
+    if (h.type === "underground") {
+      h.timer -= dt;
+
+      if (h.timer <= 0 && !h.active) {
+        h.active = true;
+        h.vy = 2;
+      }
+
+      if (h.active) {
+        h.vy += 0.45 * dt;
+        h.y += h.vy * dt;
+      }
+
+      if (h.y > GROUND) {
+        h.x = -200;
+      }
+
+    } else if (h.type === "snow") {
+      h.timer -= dt;
+
+      if (h.timer <= 0) {
+        h.active = true;
+      }
+
+    } else if (h.type === "volcano") {
+      h.timer += dt;
+
+      if (h.timer > 85) {
+        h.active = !h.active;
+        h.timer = 0;
+      }
+
+    } else if (h.type === "sky") {
+      h.timer -= dt;
+
+      if (h.timer <= 0) {
+        h.active = !h.active;
+        h.timer = h.active ? 24 : 55;
+      }
+
+    } else if (h.type === "desert") {
+      h.rotation += 0.12 * dt;
+    }
+
+    // 当たり判定
+    if (h.active && collision(player, h)) {
+      if (invincibleTimer > 0) {
+        h.x = -200;
+        createParticles(h.x, h.y, "#ffe44d", 10);
+      } else {
+        endGame();
+      }
+    }
+  });
+
+  // 画面外に出た障害物を削除
+  stageHazards = stageHazards.filter(
+    h => h.x + h.w > -20
+  );
+}
+
 // ---------- SPAWN OBJECTS ----------
 
 // 岩・敵・コイン・パワーアップを生成する
@@ -352,6 +599,11 @@ function spawnObstacle() {
       h: type === "enemy" ? 42 : 35,
       type
     });
+  }
+
+  // 45%の確率でステージ専用障害物を生成
+  if (Math.random() < 0.45) {
+   spawnStageHazard();
   }
 
   // 1個目の障害物
@@ -1073,6 +1325,9 @@ function update(delta) {
 
   obstacles = obstacles.filter(o => o.x + o.w > -10);
 
+  // ステージ専用障害物を移動・判定する
+  updateStageHazards(dt);
+
   // コインを移動させ、取得判定を行う
   coinItems.forEach(c => {
     c.x -= speed * dt;
@@ -1141,6 +1396,10 @@ function draw() {
   coinItems.forEach(drawCoin);
   powerItems.forEach(drawPowerItem);
   obstacles.forEach(drawObstacle);
+
+
+  // ステージ専用障害物を描画
+  stageHazards.forEach(drawStageHazard);
 
   // パーティクルを描画する
   particles.forEach(p => {
