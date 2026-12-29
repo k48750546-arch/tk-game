@@ -398,7 +398,10 @@ function spawnStageHazard() {
       break;
   }
 
-  stageHazards.push(h);
+  // 他の障害物と重ならない場合だけ生成する
+  if (canSpawnAt(h.x, h.w, 180)) {
+    stageHazards.push(h);
+  }
 }
 
 // ステージ専用障害物を描画する
@@ -568,55 +571,110 @@ function updateStageHazards(dt) {
 
 // ---------- SPAWN OBJECTS ----------
 
+// 障害物同士が近すぎないか確認する
+function canSpawnAt(x, width, minGap = 180) {
+
+  // 通常の障害物を確認
+  for (const o of obstacles) {
+    const distance = Math.abs(x - o.x);
+
+    if (distance < width + o.w + minGap) {
+      return false;
+    }
+  }
+
+  // 落とし穴を確認
+  for (const p of pits) {
+    const distance = Math.abs(x - p.x);
+
+    if (distance < width + p.w + minGap) {
+      return false;
+    }
+  }
+
+  // ステージ専用障害物を確認
+  for (const h of stageHazards) {
+    const distance = Math.abs(x - h.x);
+
+    if (distance < width + h.w + minGap) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+
 // 岩・敵・コイン・パワーアップを生成する
 function spawnObstacle() {
+
   // ゲームの経過時間に応じて敵の出現率を上げる
   const elapsed = (performance.now() - gameStartTime) / 1000;
   const enemyRate = Math.min(0.65, 0.35 + elapsed * 0.005);
 
   // 約16%の確率で落とし穴を生成する
   if (Math.random() < 0.16) {
+
     const pitWidth = 95 + Math.random() * 35;
+    const pitX = W + 30;
 
-    pits.push({
-      x: W + 30,
-      y: GROUND,
-      w: pitWidth,
-      h: H - GROUND
-    });
+    // 他の障害物と重ならない場合だけ生成
+    if (canSpawnAt(pitX, pitWidth, 180)) {
+      pits.push({
+        x: pitX,
+        w: pitWidth,
+        y: GROUND,
+        h: H - GROUND
+      });
+    }
 
-    return;
-  }
+  } else {
 
-  // 岩または敵を指定した位置に生成する
-  function createObstacle(x) {
-    const type = Math.random() < enemyRate ? "enemy" : "rock";
+    // 岩または敵を指定した位置に生成する
+    function createObstacle(x) {
+      const type = Math.random() < enemyRate ? "enemy" : "rock";
 
-    obstacles.push({
-      x,
-      y: GROUND - (type === "enemy" ? 42 : 35),
-      w: type === "enemy" ? 40 : 38,
-      h: type === "enemy" ? 42 : 35,
-      type
-    });
-  }
+      const width = type === "enemy" ? 40 : 38;
+      const height = type === "enemy" ? 42 : 35;
 
-  // 45%の確率でステージ専用障害物を生成
-  if (Math.random() < 0.45) {
-   spawnStageHazard();
-  }
+      // 他の障害物と重ならない場合だけ生成
+      if (!canSpawnAt(x, width, 180)) return;
 
-  // 1個目の障害物
-  createObstacle(W + 30);
+      obstacles.push({
+        x,
+        y: GROUND - height,
+        w: width,
+        h: height,
+        type
+      });
+    }
 
-  // 約35%の確率で2個目を追加
-  if (Math.random() < 0.35) {
-    createObstacle(W + 30 + 180 + Math.random() * 50);
-  }
+    // 45%の確率でステージ専用障害物を生成
+    if (Math.random() < 0.45) {
 
-  // 約12%の確率で3個目を追加
-  if (Math.random() < 0.12) {
-    createObstacle(W + 30 + 360 + Math.random() * 50);
+      // 専用障害物だけを生成し、通常障害物は生成しない
+      spawnStageHazard();
+
+    } else {
+
+      // 1個目の障害物
+      const firstX = W + 30;
+      createObstacle(firstX);
+
+      // 約35%の確率で2個目を追加
+      const secondX = W + 30 + 300 + Math.random() * 50;
+
+      if (Math.random() < 0.35) {
+        createObstacle(secondX);
+      }
+
+      // 約12%の確率で3個目を追加
+      const thirdX = W + 30 + 600 + Math.random() * 50;
+
+      if (Math.random() < 0.12) {
+        createObstacle(thirdX);
+      }
+    }
   }
 
   // コインを生成する
@@ -642,6 +700,7 @@ function spawnObstacle() {
     });
   }
 }
+
 
 // ---------- COLLISION ----------
 
