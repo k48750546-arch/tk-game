@@ -124,6 +124,297 @@ let particles = [];
 let clouds = [];
 let stageHazards = []; // ステージ専用障害物
 
+// ---------- BOSS SYSTEM ----------
+
+let boss = null;
+let bossProjectiles = [];
+let bossDefeatedStage = -1;
+let bossWarningTimer = 0;
+let bossMessageTimer = 0;
+
+// ボスを出現させる距離
+const BOSS_DISTANCE = 4000;
+
+// ボスのHP
+const BOSS_MAX_HP = 3;
+
+// ボスを生成する
+function spawnBoss() {
+  boss = {
+    x: W + 100,
+    y: 245,
+    w: 150,
+    h: 110,
+    hp: BOSS_MAX_HP,
+    maxHp: BOSS_MAX_HP,
+    attackTimer: 90,
+    moveTimer: 0,
+    defeated: false,
+    flashTimer: 0
+  };
+
+  bossProjectiles = [];
+  bossMessageTimer = 150;
+
+  // ボス戦中は通常障害物を片付ける
+  obstacles = [];
+  pits = [];
+  stageHazards = [];
+
+  playSound(180, 0.5);
+}
+
+// ボスの攻撃弾を生成する
+function spawnBossProjectile() {
+  if (!boss) return;
+
+  bossProjectiles.push({
+    x: boss.x + 10,
+    y: boss.y + 55,
+    w: 24,
+    h: 20,
+    vx: -7,
+    vy: -1,
+    life: 180
+  });
+
+  playSound(260, 0.12);
+}
+
+// ボスを撃破する
+function defeatBoss() {
+  if (!boss || boss.defeated) return;
+
+  boss.defeated = true;
+  bossDefeatedStage = stage;
+
+  // 撃破報酬
+  coins += 10;
+  score += 1000;
+
+  createParticles(
+    boss.x + boss.w / 2,
+    boss.y + boss.h / 2,
+    "#ffe44d",
+    35
+  );
+
+  playSound(900, 0.5);
+
+  bossMessageTimer = 180;
+  bossProjectiles = [];
+}
+
+// ボスの移動・攻撃・当たり判定
+function updateBoss(dt) {
+  if (!boss) return;
+
+  // 撃破したボスを画面外へ退場させる
+  if (boss.defeated) {
+    boss.x += 8 * dt;
+
+    if (boss.x > W + 200) {
+      boss = null;
+    }
+
+    return;
+  }
+
+  // ボスが画面内に入る
+  if (boss.x > 185) {
+    boss.x -= 4 * dt;
+  }
+
+  // 攻撃タイマー
+  boss.attackTimer -= dt;
+
+  if (boss.attackTimer <= 0 && boss.x <= 185) {
+    spawnBossProjectile();
+    boss.attackTimer = 100 + Math.random() * 45;
+  }
+
+  // ダメージ時の点滅
+  if (boss.flashTimer > 0) {
+    boss.flashTimer -= dt;
+  }
+
+  // ボス本体との接触判定
+  if (collision(player, boss)) {
+    const playerBottom = player.y + player.h;
+
+    // 上から踏みつけた場合はボスにダメージ
+    if (
+      player.vy > 0 &&
+      playerBottom < boss.y + 35
+    ) {
+      boss.hp--;
+      boss.flashTimer = 12;
+
+      player.y = boss.y - player.h;
+      player.vy = -10;
+      player.onGround = false;
+      player.jumpCount = 1;
+
+      createParticles(
+        boss.x + boss.w / 2,
+        boss.y + 10,
+        "#ffe44d",
+        15
+      );
+
+      playSound(500, 0.2);
+
+      if (boss.hp <= 0) {
+        defeatBoss();
+      }
+
+    } else if (invincibleTimer > 0) {
+      // スター無敵中はボスにダメージを与える
+      boss.hp--;
+      boss.flashTimer = 12;
+
+      createParticles(
+        boss.x + boss.w / 2,
+        boss.y + boss.h / 2,
+        "#ffe44d",
+        12
+      );
+
+      if (boss.hp <= 0) {
+        defeatBoss();
+      }
+
+    } else {
+      endGame();
+      return;
+    }
+  }
+
+  // ボスの攻撃弾を移動させる
+  bossProjectiles.forEach(p => {
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt;
+
+    if (collision(player, p)) {
+      if (invincibleTimer > 0) {
+        p.life = 0;
+        createParticles(p.x, p.y, "#ffe44d", 8);
+      } else {
+        endGame();
+      }
+    }
+  });
+
+  // 画面外に出た攻撃弾を削除
+  bossProjectiles = bossProjectiles.filter(
+    p => p.life > 0 && p.x + p.w > -20
+  );
+}
+
+// ボスを描画する
+function drawBoss() {
+  if (!boss) return;
+
+  ctx.save();
+
+  // ダメージ時の点滅
+  if (boss.flashTimer > 0 && frame % 4 < 2) {
+    ctx.globalAlpha = 0.35;
+  }
+
+  const x = boss.x;
+  const y = boss.y;
+  const type = stages[stage].type;
+
+  let bodyColor = "#8b3e9b";
+  let detailColor = "#e85c65";
+
+  if (type === "grassland") {
+    bodyColor = "#348b45";
+    detailColor = "#9be34d";
+  } else if (type === "underground") {
+    bodyColor = "#77708d";
+    detailColor = "#b8aeca";
+  } else if (type === "castle") {
+    bodyColor = "#922d42";
+    detailColor = "#ff7a1a";
+  } else if (type === "desert") {
+    bodyColor = "#bd813b";
+    detailColor = "#f5d15b";
+  } else if (type === "snow") {
+    bodyColor = "#8ac8e8";
+    detailColor = "#ffffff";
+  } else if (type === "volcano") {
+    bodyColor = "#9e3022";
+    detailColor = "#ff9d24";
+  } else if (type === "sky") {
+    bodyColor = "#526bc4";
+    detailColor = "#fff36b";
+  }
+
+  // 体
+  ctx.fillStyle = bodyColor;
+  ctx.fillRect(x + 15, y + 25, 120, 80);
+  ctx.fillRect(x + 35, y + 8, 80, 30);
+
+  // 角
+  ctx.fillStyle = detailColor;
+  ctx.fillRect(x + 25, y, 18, 25);
+  ctx.fillRect(x + 110, y, 18, 25);
+
+  // 目
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(x + 42, y + 42, 22, 22);
+  ctx.fillRect(x + 95, y + 42, 22, 22);
+
+  ctx.fillStyle = "#222";
+  ctx.fillRect(x + 52, y + 48, 8, 12);
+  ctx.fillRect(x + 105, y + 48, 8, 12);
+
+  // 弱点
+  ctx.fillStyle = "#ffe44d";
+  ctx.fillRect(x + 67, y + 76, 20, 18);
+
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(x + 73, y + 80, 8, 8);
+
+  ctx.restore();
+
+  // ボスのHP表示
+  ctx.fillStyle = "#222";
+  ctx.fillRect(W / 2 - 125, 105, 250, 20);
+
+  ctx.fillStyle = "#e53c45";
+  ctx.fillRect(
+    W / 2 - 122,
+    108,
+    244 * (boss.hp / boss.maxHp),
+    14
+  );
+
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(W / 2 - 125, 105, 250, 20);
+
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 18px monospace";
+  ctx.textAlign = "center";
+  ctx.fillText("BOSS HP", W / 2, 95);
+  ctx.textAlign = "left";
+}
+
+// ボスの攻撃弾を描画する
+function drawBossProjectiles() {
+  bossProjectiles.forEach(p => {
+    ctx.fillStyle = "#ff7138";
+    ctx.fillRect(p.x, p.y, p.w, p.h);
+
+    ctx.fillStyle = "#ffe44d";
+    ctx.fillRect(p.x + 5, p.y + 5, 10, 8);
+  });
+}
+
 // ---------- RANKING ----------
 
 // 保存されているランキングを取得する
@@ -246,6 +537,13 @@ function startGame() {
   powerItems = [];
   particles = [];
   stageHazards = [];
+
+  // ボス情報を初期化
+  boss = null;
+  bossProjectiles = [];
+  bossDefeatedStage = -1;
+  bossWarningTimer = 0;
+  bossMessageTimer = 0;
 
   player.y = GROUND - player.h;
   player.vy = 0;
@@ -1311,6 +1609,21 @@ function update(delta) {
 
   if (stageMessageTimer > 0) stageMessageTimer -= dt;
 
+    // 各ステージの終盤でボスを出現させる
+  const bossTriggerDistance = stage * 5000 + BOSS_DISTANCE;
+
+  if (
+    !boss &&
+    bossDefeatedStage !== stage &&
+    distance >= bossTriggerDistance
+  ) {
+    spawnBoss();
+  }
+
+  if (bossMessageTimer > 0) {
+    bossMessageTimer -= dt;
+  }
+
   // プレイヤーの重力・落下処理
   player.vy += GRAVITY * dt;
   player.y += player.vy * dt;
@@ -1352,15 +1665,18 @@ function update(delta) {
     if (c.x < -100) c.x = W + 50;
   });
 
-  // 障害物の出現タイミングを管理する
-  spawnTimer -= dt;
+    // ボス戦中は通常障害物を出現させない
+  if (!boss) {
+    spawnTimer -= dt;
 
-  if (spawnTimer <= 0) {
-    spawnObstacle();
+    if (spawnTimer <= 0) {
+      spawnObstacle();
 
-    // 障害物の出現間隔を短くして、ゲームを少し難しくする
-    spawnTimer = Math.max(35, 65 - Math.floor(elapsed / 10) * 4)
-      + Math.random() * 25;
+      spawnTimer = Math.max(
+        35,
+        65 - Math.floor(elapsed / 10) * 4
+      ) + Math.random() * 25;
+    }
   }
 
   // 落とし穴を左へ移動させ、画面外に出たものを削除します。
@@ -1386,6 +1702,14 @@ function update(delta) {
 
   // ステージ専用障害物を移動・判定する
   updateStageHazards(dt);
+
+    // ボスとボスの攻撃を更新
+  if (boss) {
+    updateBoss(dt);
+
+    // ゲームオーバーになった場合は以降の処理を停止
+    if (state !== "playing") return;
+  }
 
   // コインを移動させ、取得判定を行う
   coinItems.forEach(c => {
@@ -1460,6 +1784,12 @@ function draw() {
   // ステージ専用障害物を描画
   stageHazards.forEach(drawStageHazard);
 
+    // ボスとボスの攻撃弾を描画
+  if (boss) {
+    drawBoss();
+    drawBossProjectiles();
+  }
+
   // パーティクルを描画する
   particles.forEach(p => {
     ctx.fillStyle = p.color;
@@ -1469,6 +1799,34 @@ function draw() {
   drawPlayer();
   drawUI();
   drawStageMessage();
+  drawBossMessage();
+
+  // ---------- BOSS MESSAGE ----------
+
+  function drawBossMessage() {
+    if (bossMessageTimer <= 0) return;
+
+    ctx.fillStyle = "rgba(0,0,0,0.75)";
+    ctx.fillRect(250, 175, 460, 90);
+
+    ctx.textAlign = "center";
+    ctx.font = "bold 32px monospace";
+
+    if (boss && !boss.defeated) {
+      ctx.fillStyle = "#ff5555";
+      ctx.fillText("WARNING!", W / 2, 215);
+
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 20px monospace";
+      ctx.fillText("BOSS BATTLE", W / 2, 245);
+
+    } else {
+      ctx.fillStyle = "#ffe44d";
+      ctx.fillText("BOSS DEFEATED!", W / 2, 230);
+    }
+
+    ctx.textAlign = "left";
+  }
 
   if (state === "gameover") {
     drawGameOver();
